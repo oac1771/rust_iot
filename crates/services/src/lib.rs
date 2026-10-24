@@ -89,7 +89,7 @@ pub enum WriteHandler {
     Other,
 }
 
-pub enum WriteResponse {
+pub enum WriteSerialization {
     Data(u8),
     Other,
 }
@@ -105,16 +105,16 @@ impl WriteHandler {
         }
     }
 
-    pub fn serialize(&self, data: &[u8]) -> Result<WriteResponse, WriteError> {
+    pub fn serialize(&self, data: &[u8]) -> Result<WriteSerialization, WriteError> {
         match self {
             Self::Data => {
                 let response_data =
                     <StorageServiceDataHandler as IotCharacteristicWriteHandler>::serialize(
                         data,
                     )?;
-                Ok(WriteResponse::Data(response_data))
+                Ok(WriteSerialization::Data(response_data))
             }
-            Self::Other => Ok(WriteResponse::Other),
+            Self::Other => Ok(WriteSerialization::Other),
         }
     }
 }

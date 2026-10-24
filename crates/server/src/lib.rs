@@ -69,9 +69,12 @@ impl Server<'_> {
         loop {
             let WritePayload { handle, write_data } = write_payload_receiver.receive().await;
             if handle == self.storage_service.data_handle() {
-                self.storage_service
+                let data = self.storage_service
                     .process_write_data_request(write_data)
                     .await;
+
+                let _ = self.set(&self.storage_service.data, &data).unwrap();
+
             } else if Some(handle) == self.health_service.ping_ccd_handle() {
                 self.health_service.process_ping(conn, stack).await;
             } else {
@@ -136,8 +139,8 @@ async fn drive_connection<P: PacketPool>(
                     GattEvent::Write(e) => {
                         let mut write_data = WriteData::new();
 
-                        if let Err(err) = write_data.extend_from_slice(e.data()) {
-                            error!("Error copying write data: {}", err);
+                        if let Err(_) = write_data.extend_from_slice(e.data()) {
+                            error!("Error copying write data");
                         } else {
                             let write_payload = WritePayload {
                                 handle: e.handle(),
