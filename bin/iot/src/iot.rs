@@ -1,12 +1,13 @@
 use embassy_futures::join::join;
 use log::info;
-use server::{Server, config::Config};
+use peripheral_server::{Server as PeripheralServer, config::Config as PeripheralConfig};
 use trouble_host::prelude::*;
 
 const CONNECTIONS_MAX: usize = 1;
-const L2CAP_CHANNELS_MAX: usize = 2;
+const L2CAP_CHANNELS_MAX: usize = 3;
+const PERIPHERAL_UUID: Option<&str> = option_env!("PERIPHERAL_UUID");
 
-pub async fn run<C>(controller: C, config: Config<'_>)
+pub async fn run<C>(controller: C)
 where
     C: Controller,
 {
@@ -21,11 +22,15 @@ where
         ..
     } = stack.build();
 
+    let uuid = PERIPHERAL_UUID.unwrap_or("UUID");
+    log::info!("UUID: {}", uuid);
+    let peripheral_config = PeripheralConfig::new(uuid.as_bytes());
+
     info!("Starting advertising and GATT service");
-    let server = Server::init().unwrap();
+    let peripheral_server = PeripheralServer::init().unwrap();
     join(
         ble_task(runner),
-        server.start(&mut peripheral, &stack, config),
+        peripheral_server.start(&mut peripheral, &stack, peripheral_config),
     )
     .await;
 }

@@ -31,7 +31,7 @@ embedded-hal = { workspace = true }
 esp-storage = { workspace = true }
 
 # Workspace
-server = { workspace = true }
+peripheral_server = { workspace = true }
 
 [features]
 default = ["esp32c3"]
