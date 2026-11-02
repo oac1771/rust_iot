@@ -1,10 +1,8 @@
-use crate::{IotCharacteristicReadHandler, IotCharacteristicWriteHandler, WriteError};
-
 use super::uuid_to_ble_bytes;
-use log::info;
+use crate::IotCharacteristicReadHandler;
 use trouble_host::{
     prelude::gatt_service,
-    types::gatt_traits::{FromGatt, FromGattError},
+    types::gatt_traits::{AsGatt, FromGatt, FromGattError},
 };
 use util::WriteData;
 use uuid::Uuid;
@@ -25,10 +23,8 @@ impl StorageService {
     }
 
     pub async fn process_write_data_request(&self, write_data: WriteData) -> u8 {
-        let data = <u8>::from_gatt(&write_data).unwrap();
-        info!("[storage_service] handling writing data");
-
-        data
+        let out: UpdateStorageData = UpdateStorageData::from_gatt(&write_data).unwrap();
+        out.value
     }
 }
 
@@ -42,25 +38,33 @@ impl IotCharacteristicReadHandler for StorageServiceDataHandler {
     }
 }
 
-impl IotCharacteristicWriteHandler for StorageServiceDataHandler {
-    type WriteData = u8;
+// impl IotCharacteristicWriteHandler for StorageServiceDataHandler {
+//     type Payload = u8;
 
-    fn serialize(data: &[u8]) -> Result<Self::WriteData, WriteError> {
-        Ok(42)
+//     fn serialize(payload: &Self::Payload) -> Result<&[u8], WriteError> {
+//         Ok(payload.as_gatt())
+//     }
+// }
+
+pub struct UpdateStorageData {
+    pub value: u8,
+}
+
+impl AsGatt for UpdateStorageData {
+    const MIN_SIZE: usize = core::mem::size_of::<u8>();
+    const MAX_SIZE: usize = core::mem::size_of::<u8>();
+
+    fn as_gatt(&self) -> &[u8] {
+        self.value.as_gatt()
     }
 }
 
-
-// use core::ops::Deref;
-// use serde::{Serialize, Deserialize};
-// use postcard::{from_bytes, to_vec};
-// use heapless::Vec;
-
-// #[derive(Serialize, Deserialize, Debug, Eq, PartialEq)]
-// struct RefStruct<'a> {
-//     bytes: &'a [u8],
-//     str_s: &'a str,
-// }
+impl FromGatt for UpdateStorageData {
+    fn from_gatt(data: &[u8]) -> Result<Self, FromGattError> {
+        let value = u8::from_gatt(data)?;
+        Ok(Self { value })
+    }
+}
 
 // fn foo() {
 //     let message = "hElLo";

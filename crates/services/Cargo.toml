@@ -13,8 +13,6 @@ trouble-host = { workspace = true, features = ["default-packet-pool-mtu-255", "s
 uuid = { version = "1.19.0", default-features = false }
 heapless = { workspace = true }
 
-postcard = { workspace = true }
-serde = { workspace = true, default-features = false }
 
 # Workspace
 util = { workspace = true }

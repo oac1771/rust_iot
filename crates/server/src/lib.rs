@@ -69,12 +69,13 @@ impl Server<'_> {
         loop {
             let WritePayload { handle, write_data } = write_payload_receiver.receive().await;
             if handle == self.storage_service.data_handle() {
-                let data = self.storage_service
+                let data = self
+                    .storage_service
                     .process_write_data_request(write_data)
                     .await;
 
                 let _ = self.set(&self.storage_service.data, &data).unwrap();
-
+                info!("[storage_service] Storage Data updated");
             } else if Some(handle) == self.health_service.ping_ccd_handle() {
                 self.health_service.process_ping(conn, stack).await;
             } else {

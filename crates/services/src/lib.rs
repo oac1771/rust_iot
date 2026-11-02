@@ -2,17 +2,17 @@
 pub mod health;
 pub mod storage;
 
-use core::fmt::Display;
+use core::{fmt::Display, marker::PhantomData};
 
 use crate::{
     health::{
         HEALTH_PING_CHAR_UUID, HEALTH_STATUS_CHAR_UUID, HealthServicePingHandler,
         HealthServiceStatusHandler, Pong, Status,
     },
-    storage::{STORAGE_DATA_CHAR_UUID, StorageServiceDataHandler},
+    storage::{STORAGE_DATA_CHAR_UUID, StorageServiceDataHandler, UpdateStorageData},
 };
 pub use trouble_host;
-use trouble_host::types::gatt_traits::{AsGatt, FromGatt, FromGattError};
+use trouble_host::types::gatt_traits::{FromGatt, FromGattError};
 use uuid::Uuid;
 
 const fn uuid_to_ble_bytes(uuid: &uuid::Uuid) -> [u8; 16] {
@@ -26,11 +26,6 @@ const fn uuid_to_ble_bytes(uuid: &uuid::Uuid) -> [u8; 16] {
 trait IotCharacteristicReadHandler {
     type ReadData: FromGatt + Display;
     fn deserialize(data: &[u8]) -> Result<Self::ReadData, FromGattError>;
-}
-
-trait IotCharacteristicWriteHandler {
-    type WriteData: AsGatt;
-    fn serialize(data: &[u8]) -> Result<Self::WriteData, WriteError>;
 }
 
 trait IotCharacteristicNotificationHandler {
@@ -73,9 +68,7 @@ impl ReadHandler {
             }
             Self::Data => {
                 let data =
-                    <StorageServiceDataHandler as IotCharacteristicReadHandler>::deserialize(
-                        data,
-                    )?;
+                    <StorageServiceDataHandler as IotCharacteristicReadHandler>::deserialize(data)?;
                 Ok(ReadResponse::Data(data))
             }
             Self::Other => Ok(ReadResponse::Other),
@@ -85,12 +78,7 @@ impl ReadHandler {
 
 #[derive(Debug, Clone)]
 pub enum WriteHandler {
-    Data,
-    Other,
-}
-
-pub enum WriteSerialization {
-    Data(u8),
+    Data(PhantomData<UpdateStorageData>),
     Other,
 }
 
@@ -99,22 +87,9 @@ pub enum WriteError {}
 impl WriteHandler {
     pub fn new(uuid: Uuid) -> Self {
         if uuid == STORAGE_DATA_CHAR_UUID {
-            Self::Data
+            Self::Data(PhantomData::<UpdateStorageData>)
         } else {
             Self::Other
-        }
-    }
-
-    pub fn serialize(&self, data: &[u8]) -> Result<WriteSerialization, WriteError> {
-        match self {
-            Self::Data => {
-                let response_data =
-                    <StorageServiceDataHandler as IotCharacteristicWriteHandler>::serialize(
-                        data,
-                    )?;
-                Ok(WriteSerialization::Data(response_data))
-            }
-            Self::Other => Ok(WriteSerialization::Other),
         }
     }
 }
