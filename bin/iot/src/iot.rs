@@ -1,4 +1,5 @@
-use embassy_futures::join::join;
+use central_server::Server as CentralServer;
+use embassy_futures::join::join3;
 use log::info;
 use peripheral_server::{Server as PeripheralServer, config::Config as PeripheralConfig};
 use trouble_host::prelude::*;
@@ -18,19 +19,22 @@ where
     let stack = trouble_host::new(controller, &mut resources).set_random_address(address);
     let Host {
         mut peripheral,
+        mut central,
         runner,
         ..
     } = stack.build();
 
     let uuid = PERIPHERAL_UUID.unwrap_or("UUID");
-    log::info!("UUID: {}", uuid);
+    info!("Peripheral UUID: {}", uuid);
     let peripheral_config = PeripheralConfig::new(uuid.as_bytes());
-
-    info!("Starting advertising and GATT service");
     let peripheral_server = PeripheralServer::init().unwrap();
-    join(
+
+    let central_server = CentralServer;
+
+    join3(
         ble_task(runner),
         peripheral_server.start(&mut peripheral, &stack, peripheral_config),
+        central_server.start(&mut central, &stack),
     )
     .await;
 }
@@ -38,7 +42,7 @@ where
 async fn ble_task<C: Controller, P: PacketPool>(mut runner: Runner<'_, C, P>) {
     loop {
         if let Err(e) = runner.run().await {
-            panic!("[ble_task] error: {:?}", e);
+            panic!("[runner] error: {:?}", e);
         }
     }
 }

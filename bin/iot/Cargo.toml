@@ -32,6 +32,7 @@ esp-storage = { workspace = true }
 
 # Workspace
 peripheral_server = { workspace = true }
+central_server = { workspace = true }
 
 [features]
 default = ["esp32c3"]

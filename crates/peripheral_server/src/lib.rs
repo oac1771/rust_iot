@@ -39,6 +39,7 @@ impl Server<'_> {
         stack: &Stack<'_, C, DefaultPacketPool>,
         config: Config<'_>,
     ) {
+        info!("Starting advertising and GATT service");
         loop {
             match self.advertise(peripheral, &config).await {
                 Ok(conn) => {

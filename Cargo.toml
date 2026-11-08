@@ -2,7 +2,8 @@
 resolver = "2"
 members = [
     "bin/iot", 
-    "crates/peripheral_server", 
+    "crates/peripheral_server",
+    "crates/central_server",
     "crates/services",
     "crates/util",
 ]
@@ -36,6 +37,7 @@ trouble-host = { version = "0.6.0" }
 
 # Workspace
 peripheral_server = { path = "crates/peripheral_server" }
+central_server = { path = "crates/central_server" }
 services = { path = "crates/services" }
 util = { path = "crates/util" }
 
