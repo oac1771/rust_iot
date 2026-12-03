@@ -22,9 +22,12 @@ impl StorageService {
         self.data.handle
     }
 
-    pub async fn process_write_data_request(&self, write_data: WriteData) -> u8 {
-        let out: UpdateStorageData = UpdateStorageData::from_gatt(&write_data).unwrap();
-        out.value
+    pub async fn process_write_data_request(
+        &self,
+        write_data: WriteData,
+    ) -> Result<u8, FromGattError> {
+        let out: UpdateStorageData = UpdateStorageData::from_gatt(&write_data)?;
+        Ok(out.value)
     }
 }
 

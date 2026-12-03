@@ -2,6 +2,7 @@
 
 pub mod config;
 
+use central_server::client::Client;
 use embassy_futures::select::select;
 use embassy_sync::{
     blocking_mutex::raw::CriticalSectionRawMutex,
@@ -9,7 +10,7 @@ use embassy_sync::{
 };
 use embassy_time::Duration;
 use log::{error, info, warn};
-use services::{health::HealthService, storage::StorageService};
+use services::{central::CentralService, health::HealthService, storage::StorageService};
 use trouble_host::prelude::*;
 use util::WriteData;
 
@@ -21,6 +22,7 @@ pub const SERVER_NAME: &str = "IOT_DEVICE";
 pub struct Server {
     health_service: HealthService,
     storage_service: StorageService,
+    central_service: CentralService,
 }
 
 impl Server<'_> {
@@ -38,10 +40,13 @@ impl Server<'_> {
         peripheral: &mut Peripheral<'values, C, DefaultPacketPool>,
         stack: &Stack<'_, C, DefaultPacketPool>,
         config: Config<'_>,
+        central_client: &Client<'values>,
     ) {
         info!("Starting advertising and GATT service");
         loop {
-            match self.advertise(peripheral, &config).await {
+            let result = self.advertise(peripheral, &config).await;
+
+            match result {
                 Ok(conn) => {
                     let write_payload_channel: Channel<CriticalSectionRawMutex, WritePayload, 8> =
                         Channel::new();
@@ -50,7 +55,8 @@ impl Server<'_> {
                     let write_payload_receiver = write_payload_channel.receiver();
 
                     let gatt_driver = drive_connection(&conn, &write_payload_sender);
-                    let payload_driver = self.handle_payload(&conn, &write_payload_receiver, stack);
+                    let payload_driver =
+                        self.handle_payload(&conn, &write_payload_receiver, stack, central_client);
 
                     select(gatt_driver, payload_driver).await;
                 }
@@ -61,22 +67,40 @@ impl Server<'_> {
         }
     }
 
-    pub async fn handle_payload<P: PacketPool, C: Controller>(
+    pub async fn handle_payload<'c, P: PacketPool, C: Controller>(
         &self,
         conn: &GattConnection<'_, '_, P>,
         write_payload_receiver: &Receiver<'_, CriticalSectionRawMutex, WritePayload, 8>,
         stack: &Stack<'_, C, P>,
+        central_client: &Client<'c>,
     ) {
         loop {
             let WritePayload { handle, write_data } = write_payload_receiver.receive().await;
             if handle == self.storage_service.data_handle() {
-                let data = self
+                match self
                     .storage_service
                     .process_write_data_request(write_data)
+                    .await
+                {
+                    Ok(data) => {
+                        if let Err(err) = self.set(&self.storage_service.data, &data) {
+                            error!("[storage_service] Error updating data: {:?}", err);
+                        } else {
+                            info!("[storage_service] Storage Data updated");
+                        }
+                    }
+                    Err(err) => {
+                        error!(
+                            "[storage_service] Error processing write_data request: {:?}",
+                            err
+                        );
+                    }
+                }
+            } else if handle == self.central_service.address_handle() {
+                info!("Handling central address write request");
+                self.central_service
+                    .process_write_data_request(write_data)
                     .await;
-
-                let _ = self.set(&self.storage_service.data, &data).unwrap();
-                info!("[storage_service] Storage Data updated");
             } else if Some(handle) == self.health_service.ping_ccd_handle() {
                 self.health_service.process_ping(conn, stack).await;
             } else {
@@ -141,7 +165,7 @@ async fn drive_connection<P: PacketPool>(
                     GattEvent::Write(e) => {
                         let mut write_data = WriteData::new();
 
-                        if let Err(_) = write_data.extend_from_slice(e.data()) {
+                        if write_data.extend_from_slice(e.data()).is_err() {
                             error!("Error copying write data");
                         } else {
                             let write_payload = WritePayload {

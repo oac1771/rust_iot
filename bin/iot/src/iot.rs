@@ -1,4 +1,4 @@
-use central_server::Server as CentralServer;
+use central_server::{Server as CentralServer, client::Client};
 use embassy_futures::join::join3;
 use log::info;
 use peripheral_server::{Server as PeripheralServer, config::Config as PeripheralConfig};
@@ -24,17 +24,20 @@ where
         ..
     } = stack.build();
 
+    let channel = Client::init();
+    let receiver = channel.receiver();
+    let sender = channel.sender();
+    let central_client = Client::new(sender);
+
     let uuid = PERIPHERAL_UUID.unwrap_or("UUID");
     info!("Peripheral UUID: {}", uuid);
     let peripheral_config = PeripheralConfig::new(uuid.as_bytes());
     let peripheral_server = PeripheralServer::init().unwrap();
 
-    let central_server = CentralServer;
-
     join3(
         ble_task(runner),
-        peripheral_server.start(&mut peripheral, &stack, peripheral_config),
-        central_server.start(&mut central, &stack),
+        peripheral_server.start(&mut peripheral, &stack, peripheral_config, &central_client),
+        CentralServer::start(&mut central, &stack, &receiver),
     )
     .await;
 }

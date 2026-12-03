@@ -1,15 +1,17 @@
 #![no_std]
+pub mod central;
 pub mod health;
 pub mod storage;
 
-use core::{fmt::Display, marker::PhantomData};
+use core::fmt::Display;
 
 use crate::{
+    central::{CENTRAL_STATUS_CHAR_UUID, CentralServiceStatusHandler},
     health::{
         HEALTH_PING_CHAR_UUID, HEALTH_STATUS_CHAR_UUID, HealthServicePingHandler,
         HealthServiceStatusHandler, Pong, Status,
     },
-    storage::{STORAGE_DATA_CHAR_UUID, StorageServiceDataHandler, UpdateStorageData},
+    storage::{STORAGE_DATA_CHAR_UUID, StorageServiceDataHandler},
 };
 pub use trouble_host;
 use trouble_host::types::gatt_traits::{FromGatt, FromGattError};
@@ -35,61 +37,51 @@ trait IotCharacteristicNotificationHandler {
 
 #[derive(Debug, Clone)]
 pub enum ReadHandler {
-    Status,
-    Data,
+    HealthStatus,
+    StorageData,
+    CentralStatus,
     Other,
 }
 
 pub enum ReadResponse {
     Status(Status),
     Data(u8),
+    CentralStatus(bool),
     Other,
 }
 
 impl ReadHandler {
     pub fn new(uuid: Uuid) -> Self {
-        if uuid == HEALTH_STATUS_CHAR_UUID {
-            Self::Status
-        } else if uuid == STORAGE_DATA_CHAR_UUID {
-            Self::Data
-        } else {
-            Self::Other
+        match uuid {
+            HEALTH_STATUS_CHAR_UUID => Self::HealthStatus,
+            STORAGE_DATA_CHAR_UUID => Self::StorageData,
+            CENTRAL_STATUS_CHAR_UUID => Self::CentralStatus,
+            _ => Self::Other,
         }
     }
 
     pub fn deserialize(&self, data: &[u8]) -> Result<ReadResponse, FromGattError> {
         match self {
-            Self::Status => {
+            Self::HealthStatus => {
                 let status =
                     <HealthServiceStatusHandler as IotCharacteristicReadHandler>::deserialize(
                         data,
                     )?;
                 Ok(ReadResponse::Status(status))
             }
-            Self::Data => {
+            Self::StorageData => {
                 let data =
                     <StorageServiceDataHandler as IotCharacteristicReadHandler>::deserialize(data)?;
                 Ok(ReadResponse::Data(data))
             }
+            Self::CentralStatus => {
+                let status =
+                    <CentralServiceStatusHandler as IotCharacteristicReadHandler>::deserialize(
+                        data,
+                    )?;
+                Ok(ReadResponse::CentralStatus(status))
+            }
             Self::Other => Ok(ReadResponse::Other),
-        }
-    }
-}
-
-#[derive(Debug, Clone)]
-pub enum WriteHandler {
-    Data(PhantomData<UpdateStorageData>),
-    Other,
-}
-
-pub enum WriteError {}
-
-impl WriteHandler {
-    pub fn new(uuid: Uuid) -> Self {
-        if uuid == STORAGE_DATA_CHAR_UUID {
-            Self::Data(PhantomData::<UpdateStorageData>)
-        } else {
-            Self::Other
         }
     }
 }
